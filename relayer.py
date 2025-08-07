@@ -8,50 +8,42 @@ from web3 import Web3
 from dotenv import load_dotenv
 from web3.providers.rpc import HTTPProvider
 
-# --- INITIAL SETUP ---
 def load_configuration():
     """
     Loads configuration from the .env file located in the project root,
     making it runnable from any path.
     """
-    # FINAL FIX: Build the path to the .env file in the project's root directory
-    # __file__ is the path to the current script (relayer.py)
-    # .parent gives the directory of the script (relayer/)
-    # .parent again gives the parent of that directory (the project root)
-    script_dir = Path(__file__).parent
-    project_root = script_dir.parent
+    script_location = Path(__file__).parent
+    project_root = script_location.parent
     dotenv_path = project_root / '.env'
-    
-    # Load the .env file from the specific path
     load_dotenv(dotenv_path=dotenv_path)
     
-    # --- The rest of the function remains the same ---
     RELAYER_PRIVATE_KEY = os.getenv("RELAYER_PRIVATE_KEY")
-    supported_chain_ids_str = os.getenv("SUPPORTED_CHAIN_IDS")
     
-    if not all([RELAYER_PRIVATE_KEY, supported_chain_ids_str]):
-        print(f"❌ Could not find .env file at path: {dotenv_path}")
-        raise ValueError("RELAYER_PRIVATE_KEY or SUPPORTED_CHAIN_IDS not set in .env")
+    # Load chain IDs from the new specific variables
+    SOURCE_CHAIN_ID = int(os.getenv("SOURCE_CHAIN_ID"))
+    DESTINATION_CHAIN_ID = int(os.getenv("DESTINATION_CHAIN_ID"))
     
-    supported_chain_ids = [int(chain_id) for chain_id in supported_chain_ids_str.split(',')]
+    # A list of all unique chain IDs we need connections for
+    all_chain_ids = list(set([SOURCE_CHAIN_ID, DESTINATION_CHAIN_ID]))
+
     chains_config = {}
-    for chain_id in supported_chain_ids:
+    for chain_id in all_chain_ids:
         rpc_url = os.getenv(f"CHAIN_{chain_id}_RPC_URL")
-        source_bridge_address = os.getenv(f"CHAIN_{chain_id}_SOURCE_BRIDGE_ADDRESS")
-        dest_bridge_address = os.getenv(f"CHAIN_{chain_id}_DEST_BRIDGE_ADDRESS")
-        wrapped_nft_address = os.getenv(f"CHAIN_{chain_id}_WRAPPED_NFT_ADDRESS")
-        
         if not rpc_url:
-            raise ValueError(f"Config for chain {chain_id} is incomplete.")
+            raise ValueError(f"RPC URL for chain {chain_id} is not set.")
+        
+        # Load all potential addresses for that chain
         chains_config[chain_id] = {
             "rpc_url": rpc_url,
-            "source_bridge_address": source_bridge_address,
-            "dest_bridge_address": dest_bridge_address,
-            "wrapped_nft_address": wrapped_nft_address
+            "source_bridge_address": os.getenv(f"CHAIN_{chain_id}_SOURCE_BRIDGE_ADDRESS"),
+            "dest_bridge_address": os.getenv(f"CHAIN_{chain_id}_DEST_BRIDGE_ADDRESS"),
+            "wrapped_nft_address": os.getenv(f"CHAIN_{chain_id}_WRAPPED_NFT_ADDRESS")
         }
         
-    print("✅ Configuration loaded for chains:", supported_chain_ids)
+    print("Configuration loaded for chains:", all_chain_ids)
     return RELAYER_PRIVATE_KEY, chains_config
+
 
 def initialize_connections(config):
     connections = {}
@@ -61,7 +53,7 @@ def initialize_connections(config):
         with open(abi_path, 'r') as f:
             bridge_abi = json.load(f)['abi']
     except FileNotFoundError:
-        print(f"❌ ABI file not found. Did you compile your contracts?")
+        print(f"ABI file not found. Did you compile your contracts?")
         raise
         
     for chain_id, chain_data in config.items():
@@ -105,11 +97,11 @@ def handle_event(event, connections, relayer_account, chains_config):
     dest_chain_id = args['destinationChainId']
 
     print("\n" + "="*50)
-    print("🔥 New Event Found! Initiating Relay Process...")
+    print("New Event Found! Initiating Relay Process...")
     print(f"   - Destination Chain ID: {dest_chain_id}, Nonce: {args['nonce']}")
     
     if dest_chain_id not in connections:
-        print(f"⚠️ Destination chain {dest_chain_id} is not supported. Skipping.")
+        print(f"Destination chain {dest_chain_id} is not supported. Skipping.")
         return
 
     dest_connection = connections[dest_chain_id]
@@ -118,12 +110,12 @@ def handle_event(event, connections, relayer_account, chains_config):
     wrapped_nft_addr = chains_config[dest_chain_id].get("wrapped_nft_address")
     
     if not dest_bridge_contract or not wrapped_nft_addr:
-        print(f"❌ Destination bridge or wrapped NFT not configured for chain {dest_chain_id}. Skipping.")
+        print(f"Destination bridge or wrapped NFT not configured for chain {dest_chain_id}. Skipping.")
         return
         
     is_processed = dest_bridge_contract.functions.processedNonces(args['nonce']).call()
     if is_processed:
-        print(f"ℹ️ Nonce {args['nonce']} already processed on chain {dest_chain_id}. Skipping.")
+        print(f"Nonce {args['nonce']} already processed on chain {dest_chain_id}. Skipping.")
         return
         
     print(f"   - Action: Relaying 'mint' transaction to chain {dest_chain_id}...")
@@ -152,17 +144,17 @@ def handle_event(event, connections, relayer_account, chains_config):
         tx_receipt = dest_w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
         
         if tx_receipt.status == 1:
-            print(f"✅ Relay successful! Transaction confirmed in block {tx_receipt.blockNumber}.")
+            print(f"Relay successful! Transaction confirmed in block {tx_receipt.blockNumber}.")
         else:
-            print(f"❌ Relay failed! Transaction reverted on destination chain.")
+            print(f"Relay failed! Transaction reverted on destination chain.")
         print("="*50 + "\n")
 
     except Exception as e:
         print(f"An error occurred while handling event: {e}")
 
-# --- MAIN EXECUTION ---
+
 if __name__ == '__main__':
-    print("🚀 Starting Modular Cross-Chain Relayer...")
+    print("Starting Modular Cross-Chain Relayer...")
     private_key, chains_config = load_configuration()
     
     temp_w3 = Web3()
@@ -172,10 +164,10 @@ if __name__ == '__main__':
     try:
         connections = initialize_connections(chains_config)
     except Exception as e:
-        print(f"❌ Could not initialize connections. Error: {e}")
+        print(f"Could not initialize connections. Error: {e}")
         exit()
     
-    print("\n📡 Relayer is running and listening for events...")
+    print("\nRelayer is running and listening for events...")
     
     while True:
         try:
