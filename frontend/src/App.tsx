@@ -1,273 +1,182 @@
-// src/App.tsx (THE COMPLETE AND FINAL VERSION)
+// src/App.tsx
 
 import { useState, useEffect } from 'react';
 import { ethers, BrowserProvider, Contract } from 'ethers';
 import './App.css';
 
-// Import ABIs
-import MarketplaceAbi from './abis/Marketplace.json';
-import NftAbi from './abis/MyNFT.json';
+// Import all necessary ABIs and the central config file
+import NftAbi from './abis/MyNFT.json'; // This ABI works for any standard ERC721
 import BridgeAbi from './abis/Bridge.json';
-
-// Define an interface for our listing data for TypeScript
-interface Listing {
-  tokenId: number;
-  seller: string;
-  price: string; // We'll store it as a formatted string
-}
-
-// Define our target network details for local testing
-const TARGET_CHAIN_ID = 1337;
-const TARGET_CHAIN_ID_HEX = '0x539'; // Hexadecimal representation of 1337
+import { config } from './config';
 
 function App() {
-  // State variables
+  // State variables for wallet and network connection
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<BrowserProvider | null>(null);
-  const [marketplaceContract, setMarketplaceContract] = useState<Contract | null>(null);
-  const [nftContract, setNftContract] = useState<Contract | null>(null);
-  const [bridgeContract, setBridgeContract] = useState<Contract | null>(null); // New state for Bridge contract
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [tokenIdToList, setTokenIdToList] = useState<string>('');
-  const [priceToList, setPriceToList] = useState<string>('');
-  const [tokenIdToTransfer, setTokenIdToTransfer] = useState<string>(''); // New state for transfer input
+  const [networkConfig, setNetworkConfig] = useState<any>(null);
+  
+  // State variables for contract instances
+  const [bridgeContract, setBridgeContract] = useState<Contract | null>(null);
+  
+  // State variables for form inputs
+  const [tokenIdToTransfer, setTokenIdToTransfer] = useState<string>('');
+  const [nftAddressToTransfer, setNftAddressToTransfer] = useState<string>('');
+  
+  // State variable for user feedback
   const [statusMessage, setStatusMessage] = useState<string>('');
 
-  // --- Contract Addresses (from your local deployment) ---
-  // IMPORTANT: Replace these with the actual addresses from your deployment output
-  const marketplaceAddress = "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6"; 
-  const nftAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-  const bridgeAddress = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"; 
-
-  // This effect hook handles contract initialization after wallet connection
+  // This effect hook initializes the application based on the connected network
   useEffect(() => {
-    const initializeContracts = async () => {
+    const setupApp = async () => {
       if (provider) {
+        const network = await provider.getNetwork();
+        const chainId = Number(network.chainId);
+        const currentNetworkConfig = config[chainId];
+        
+        if (!currentNetworkConfig) {
+          setStatusMessage(`Unsupported Network! Please switch to a supported network.`);
+          setNetworkConfig(null);
+          setBridgeContract(null);
+          return;
+        }
+        
+        setNetworkConfig(currentNetworkConfig);
+        setStatusMessage(`Connected to ${currentNetworkConfig.chainName}`);
+
         const signer = await provider.getSigner();
-        setMarketplaceContract(new ethers.Contract(marketplaceAddress, MarketplaceAbi.abi, signer));
-        setNftContract(new ethers.Contract(nftAddress, NftAbi.abi, signer));
-        setBridgeContract(new ethers.Contract(bridgeAddress, BridgeAbi.abi, signer)); // Initialize Bridge contract
-        console.log("All contracts initialized successfully.");
+        
+        // Dynamically initialize the correct bridge contract for the current network
+        const bridgeAddr = currentNetworkConfig.sourceBridgeAddress || currentNetworkConfig.destBridgeAddress;
+        if (bridgeAddr) {
+          setBridgeContract(new ethers.Contract(bridgeAddr, BridgeAbi.abi, signer));
+        }
+        
+        console.log(`App initialized for chain ${currentNetworkConfig.chainName}`);
       }
     };
-    initializeContracts();
-  }, [provider]);
+    setupApp();
+  }, [provider, account]);
 
-  // Function to check for the correct network and prompt a switch
-  const checkAndSwitchNetwork = async (currentProvider: BrowserProvider): Promise<boolean> => {
-    try {
-      const network = await currentProvider.getNetwork();
-      if (network.chainId !== BigInt(TARGET_CHAIN_ID)) {
-        setStatusMessage("Please switch to the Hardhat network in MetaMask.");
-        await window.ethereum.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: TARGET_CHAIN_ID_HEX }],
-        });
-        // A simple reload is the easiest way to re-initialize the app state after a network switch
-        window.location.reload();
-      }
-      return true;
-    } catch (error) {
-      console.error("Failed to switch network:", error);
-      setStatusMessage("Failed to switch network. Please add Hardhat (ID 1337) manually.");
-      return false;
-    }
-  };
-
-  // Function to connect to the user's wallet
+  // Function to connect to the user's MetaMask wallet
   const connectWallet = async () => {
     if (window.ethereum) {
       try {
         const browserProvider = new ethers.BrowserProvider(window.ethereum);
-        await checkAndSwitchNetwork(browserProvider);
         const accounts = await browserProvider.send('eth_requestAccounts', []);
-        setAccount(accounts[0]);
         setProvider(browserProvider);
-      } catch (error) {
+        setAccount(accounts[0]);
+
+        // Listen for network or account changes to automatically reload the app state
+        window.ethereum.on('chainChanged', () => window.location.reload());
+        window.ethereum.on('accountsChanged', () => window.location.reload());
+
+      } catch (error) { 
         console.error("Error connecting wallet:", error);
+        setStatusMessage("Failed to connect wallet.");
       }
-    } else {
-      alert("Please install MetaMask!");
+    } else { 
+      alert("Please install MetaMask!"); 
     }
   };
 
-  // Function to fetch listed items from the marketplace
-  const fetchListings = async () => {
-    if (!marketplaceContract) { alert("Please connect wallet first."); return; }
-    setStatusMessage("Fetching market items...");
-    try {
-      const filter = marketplaceContract.filters.ItemListed();
-      const events = await marketplaceContract.queryFilter(filter);
-      // This is a simplified logic. A real app would also check for sold/cancelled events.
-      const items = events.map((event: any) => ({
-        tokenId: Number(event.args.tokenId),
-        seller: event.args.seller,
-        price: ethers.formatEther(event.args.price),
-      }));
-      setListings(items);
-      setStatusMessage(items.length > 0 ? "" : "No items currently listed.");
-    } catch (error) {
-      console.error("Could not fetch listings:", error);
-      setStatusMessage("Failed to fetch listings.");
+  // Function to lock an NFT on a source chain
+  const handleLock = async () => {
+    if (!bridgeContract || !provider || !nftAddressToTransfer || !tokenIdToTransfer || !networkConfig) {
+        alert("Please fill in both NFT Contract Address and Token ID.");
+        return;
     }
-  };
-
-  // Function to handle the two-step process of listing an NFT
-  const handleListItem = async () => {
-    if (!provider) return;
-    const networkOK = await checkAndSwitchNetwork(provider);
-    if (!networkOK) { setStatusMessage("Please switch to the correct network first."); return; }
-    if (!marketplaceContract || !nftContract || !tokenIdToList || !priceToList) { alert("Please fill in all fields."); return; }
     
-    setStatusMessage("Processing... Please check MetaMask.");
+    setStatusMessage(`Processing transfer for Token ${tokenIdToTransfer}...`);
     try {
-      setStatusMessage(`1/2 - Approving marketplace for Token ID ${tokenIdToList}...`);
-      const approveTx = await nftContract.approve(marketplaceAddress, tokenIdToList);
-      await approveTx.wait();
-      
-      setStatusMessage(`2/2 - Listing Token ID ${tokenIdToList} for ${priceToList} ETH...`);
-      const priceInWei = ethers.parseEther(priceToList);
-      const listItemTx = await marketplaceContract.listItem(nftAddress, tokenIdToList, priceInWei);
-      await listItemTx.wait();
-      
-      setStatusMessage(`Success! Token ID ${tokenIdToList} is now for sale.`);
-      fetchListings();
+        const signer = await provider.getSigner();
+        // Create a dynamic contract instance for the user's specific NFT
+        const userNftContract = new ethers.Contract(nftAddressToTransfer, NftAbi.abi, signer);
+
+        // Step 1: Approve the Bridge contract to manage this NFT
+        setStatusMessage(`1/2 - Approving bridge for the token...`);
+        const approveTx = await userNftContract.approve(networkConfig.sourceBridgeAddress, tokenIdToTransfer);
+        await approveTx.wait();
+
+        // Step 2: Call the 'lock' function on the Bridge contract
+        setStatusMessage(`2/2 - Locking token for transfer to chain ${networkConfig.destinationChainId}...`);
+        const lockTx = await bridgeContract.lock(nftAddressToTransfer, tokenIdToTransfer, networkConfig.destinationChainId);
+        await lockTx.wait();
+
+        setStatusMessage(`✅ Success! Token locked. Check your relayer's console.`);
     } catch (error) {
-      console.error("Listing failed:", error);
-      setStatusMessage("An error occurred during listing.");
+        console.error("Lock failed:", error);
+        setStatusMessage("Lock transaction failed. Check console for details.");
     }
   };
 
-  const handleBuyItem = async (listing: Listing) => {
-    if (!marketplaceContract || !provider) {
-      alert("Please connect your wallet first.");
-      return;
-    }
-
-    // First, ensure we are on the correct network
-    const networkOK = await checkAndSwitchNetwork(provider);
-    if (!networkOK) {
-        setStatusMessage("Please switch to the correct network to buy an item.");
+  // Function to burn a wrapped NFT on a destination chain to initiate the return
+  const handleBurn = async () => {
+    if (!bridgeContract || !networkConfig?.wrappedNftAddress || !tokenIdToTransfer) {
+        alert("Please enter the Token ID of the wrapped NFT you want to return.");
         return;
     }
 
-    setStatusMessage(`Buying Token ID ${listing.tokenId}... Please check MetaMask.`);
+    setStatusMessage(`Returning Token ID ${tokenIdToTransfer}...`);
     try {
-      // Convert the price from ETH string back to Wei for the transaction
-      const priceInWei = ethers.parseEther(listing.price);
-
-      // Call the buyItem function on the contract, sending the ETH value along
-      const buyTx = await marketplaceContract.buyItem(
-        nftAddress,
-        listing.tokenId,
-        { value: priceInWei } // This is how you send Ether with a transaction
-      );
-      
-      await buyTx.wait();
-
-      setStatusMessage(`Success! You now own Token ID ${listing.tokenId}.`);
-      // Refresh the list to show the item is gone
-      fetchListings();
-
+        const returnChainId = networkConfig.returnChainId;
+        // The user calls the burn function on the bridge, providing the wrapped NFT address
+        const burnTx = await bridgeContract.burn(networkConfig.wrappedNftAddress, tokenIdToTransfer, returnChainId);
+        await burnTx.wait();
+        
+        setStatusMessage(`✅ Success! Token ${tokenIdToTransfer} burned. The relayer will now unlock the original.`);
     } catch (error) {
-      console.error("Buy item failed:", error);
-      setStatusMessage("An error occurred during purchase.");
+        console.error("Burn failed:", error);
+        setStatusMessage("Burn transaction failed. Check console for details.");
     }
   };
 
-  const handleTransfer = async () => {
-    if (!bridgeContract || !nftContract || !provider || !tokenIdToTransfer) {
-      alert("Please connect wallet and enter a Token ID.");
-      return;
-    }
-    const networkOK = await checkAndSwitchNetwork(provider);
-    if (!networkOK) { setStatusMessage("Please switch to the correct network first."); return; }
-
-    setStatusMessage(`Transferring Token ID ${tokenIdToTransfer}... Check MetaMask.`);
-    try {
-      // Step 1: Approve the Bridge contract to manage this NFT
-      setStatusMessage(`1/2 - Approving bridge for Token ID ${tokenIdToTransfer}...`);
-      const approveTx = await nftContract.approve(bridgeAddress, tokenIdToTransfer, { gasLimit: 300000 });
-      await approveTx.wait();
-
-      // Step 2: Call the 'lock' function on the Bridge contract
-      setStatusMessage(`2/2 - Locking Token ID ${tokenIdToTransfer}...`);
-      // For local test, we send it to the same chain ID, the relayer will handle the logic
-      const destinationChainId = 1337; 
-      const lockTx = await bridgeContract.lock(nftAddress, tokenIdToTransfer, destinationChainId);
-      await lockTx.wait();
-
-      setStatusMessage(`✅ Success! Token ID ${tokenIdToTransfer} is locked. Check your relayer's console!`);
-    } catch (error) {
-      console.error("Transfer failed:", error);
-      setStatusMessage("An error occurred during transfer.");
-    }
-  };
-
-  // --- THIS IS THE FULL AND CORRECT JSX/HTML PART ---
   return (
     <div className="App">
       <header className="App-header">
-        <h1>Cross-Chain NFT Marketplace</h1>
+        <h1>Generic Cross-Chain NFT Bridge</h1>
+        
+        {networkConfig ? <h3>Network: {networkConfig.chainName}</h3> : <h3>Not Connected</h3>}
         
         {account ? (
-          <div>
-            <p>Connected: {`${account.substring(0, 6)}...${account.substring(account.length - 4)}`}</p>
-          </div>
+          <p>Connected: {`${account.substring(0, 6)}...${account.substring(account.length - 4)}`}</p>
         ) : (
           <button onClick={connectWallet}>Connect Wallet</button>
         )}
-
-        {account && (
-          <div className="form-section">
-            <h2>List Your NFT</h2>
-            <input 
-              type="text" 
-              placeholder="Token ID to list" 
-              value={tokenIdToList}
-              onChange={(e) => setTokenIdToList(e.target.value)}
-            />
-            <input 
-              type="text" 
-              placeholder="Price in ETH (e.g., 0.1)" 
-              value={priceToList}
-              onChange={(e) => setPriceToList(e.target.value)}
-            />
-            <button onClick={handleListItem}>List Item</button>
-          </div>
-        )}
         
+        <hr />
+
+        {/* Dynamic UI: Show the correct form based on the connected network */}
         {account && (
-          <div className="form-section">
-              <h2>Transfer Your NFT Cross-Chain</h2>
+          networkConfig?.isSourceChain ? (
+            <div className="form-section">
+              <h2>Transfer NFT to Destination</h2>
+              <input 
+                type="text" 
+                placeholder="NFT Contract Address" 
+                value={nftAddressToTransfer}
+                onChange={(e) => setNftAddressToTransfer(e.target.value)}
+              />
               <input 
                 type="text" 
                 placeholder="Token ID to transfer" 
                 value={tokenIdToTransfer}
                 onChange={(e) => setTokenIdToTransfer(e.target.value)}
               />
-              <button onClick={handleTransfer}>Transfer to Destination</button>
-          </div>
+              <button onClick={handleLock}>Lock & Transfer</button>
+            </div>
+          ) : (
+            <div className="form-section">
+              <h2>Return NFT to Source</h2>
+              <input 
+                type="text" 
+                placeholder="Token ID to return" 
+                value={tokenIdToTransfer}
+                onChange={(e) => setTokenIdToTransfer(e.target.value)}
+              />
+              <button onClick={handleBurn}>Burn & Return</button>
+            </div>
+          )
         )}
-
-        <div className="marketplace-section">
-          <h2>Marketplace Items</h2>
-          <button onClick={fetchListings}>Refresh List</button>
-          <div className="listings-container">
-            {listings.length > 0 ? (
-              listings.map((listing, index) => (
-                <div key={index} className="listing-item">
-                  <p>Token ID: {listing.tokenId}</p>
-                  <p>Price: {listing.price} ETH</p>
-                  <p>Seller: {`${listing.seller.substring(0, 6)}...`}</p>
-                  <button onClick={() => handleBuyItem(listing)}>Buy</button>
-                </div>
-              ))
-            ) : (
-              <p>No items found.</p>
-            )}
-          </div>
-        </div>
 
         {statusMessage && <p className="status-message">{statusMessage}</p>}
       </header>
