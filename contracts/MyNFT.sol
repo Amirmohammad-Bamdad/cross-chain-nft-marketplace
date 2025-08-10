@@ -11,21 +11,15 @@ import "@openzeppelin/contracts/access/Ownable.sol";
  * dependency issues with OpenZeppelin versions.
  */
 contract MyNFT is ERC721, Ownable {
-    // CHANGE: We are now managing the token ID with a simple private variable.
-    // It starts at 0 by default.
     uint256 private _nextTokenId;
+
+    string private _baseTokenURI;
 
     constructor(address initialOwner)
         ERC721("MyCrossChainNFT", "MCNFT")
         Ownable(initialOwner)
     {}
 
-    /**
-     * @dev Mints a new NFT and assigns it to the 'to' address.
-     * Only the owner of the contract can call this function.
-     * @param to The address that will receive the minted NFT.
-     * @return The ID of the newly minted token.
-     */
     function safeMint(address to) public onlyOwner returns (uint256) {
         // Use the current value of our counter as the new token ID
         uint256 tokenId = _nextTokenId;
@@ -37,5 +31,14 @@ contract MyNFT is ERC721, Ownable {
         _safeMint(to, tokenId);
         
         return tokenId;
+    }
+
+    // set a base URI for metadata
+    function setBaseURI(string memory baseURI) public onlyOwner {
+        _baseTokenURI = baseURI;
+    }
+
+    function _baseURI() internal view override returns (string memory) {
+        return _baseTokenURI;
     }
 }
