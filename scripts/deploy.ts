@@ -1,7 +1,6 @@
 // scripts/deploy.ts
 import { ethers } from "hardhat";
 
-// A simple helper function to wait for a few seconds
 function delay(ms: number) {
     return new Promise( resolve => setTimeout(resolve, ms) );
 }
@@ -58,21 +57,20 @@ async function main() {
   await mintTx.wait();
   console.log(` -> Confirmed mint for token ID 0.`);
   
-  // FINAL FIX IS HERE: Wait for 10 seconds to allow network to sync
   console.log("\nWaiting for 10 seconds for network synchronization...");
-  await delay(10000); // Wait for 10 seconds (10000 milliseconds)
+  await delay(10000); // Wait for 10 seconds
 
   console.log("\nVerifying ownership...");
   const ownerOfToken0 = await originalNft.ownerOf(0);
   console.log(` -> Verified owner of token 0: ${ownerOfToken0}`);
 
   if (ownerOfToken0.toLowerCase() === deployer.address.toLowerCase()) {
-    console.log("✅ Ownership verification successful!");
+    console.log(" Ownership verification successful!");
   } else {
-    console.log("❌ CRITICAL ERROR: Ownership verification failed!");
+    console.log(" CRITICAL ERROR: Ownership verification failed!");
   }
 
-  console.log("\n✅ Deployment and configuration complete!");
+  console.log("\n Deployment and configuration complete!");
 }
 
 main().catch((error) => {

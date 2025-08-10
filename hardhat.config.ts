@@ -1,4 +1,4 @@
-// hardhat.config.ts (Final Version for MetaMask Compatibility)
+// hardhat.config.ts
 
 import { HardhatUserConfig } from "hardhat/config";
 import "@nomicfoundation/hardhat-toolbox";
@@ -10,18 +10,10 @@ const PRIVATE_KEY = process.env.RELAYER_PRIVATE_KEY || "";
 
 const config: HardhatUserConfig = {
   solidity: "0.8.20",
-
   defaultNetwork: "hardhat",
-
   networks: {
-    // This configuration block is now fully compatible with MetaMask
     hardhat: {
       chainId: 1337,
-      // --- THE MAGIC FIX FOR METAMASK ---
-      // We set these values to 0 to avoid gas estimation issues with MetaMask.
-      //initialBaseFeePerGas: 0,
-      gasPrice: 8000000000, 
-      // ------------------------------------
     },
     localhost: {
       url: "http://127.0.0.1:8545/",
@@ -31,11 +23,14 @@ const config: HardhatUserConfig = {
       url: SEPOLIA_RPC_URL,
       accounts: [PRIVATE_KEY],
       chainId: 11155111,
+      gasPrice: "auto",
+      timeout: 60000, 
     },
     amoy: {
       url: AMOY_RPC_URL,
       accounts: [PRIVATE_KEY],
       chainId: 80002,
+      gasPrice: "auto",
     },
   },
 };

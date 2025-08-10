@@ -18,7 +18,7 @@ async function main() {
     console.log(`Using account: ${user.address}`);
     
     const bridge = await ethers.getContractAt("Bridge", bridgeAddress);
-    const nft = await ethers.getContractAt("MyNFT", nftAddress); // Using MyNFT ABI as a generic ERC721 interface
+    const nft = await ethers.getContractAt("MyNFT", nftAddress); 
 
     console.log(`Approving bridge (${bridgeAddress}) to spend NFT contract ${nftAddress}, token ${tokenId}...`);
     const approveTx = await nft.connect(user).approve(bridgeAddress, tokenId);

@@ -1,4 +1,4 @@
-// test/Bridge.test.ts (Final Corrected Test File)
+// test/Bridge.test.ts
 
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
@@ -84,7 +84,7 @@ describe("General Purpose Bridge - Integration Test", function () {
             await expect(bridgeDest.connect(user).burn(wrappedNftAddress, tokenId, SOURCE_CHAIN_ID))
                 .to.emit(bridgeDest, "NFTLocked");
 
-            // FINAL FIX IS HERE: Check for the correct custom error.
+          
             await expect(wrappedNft.ownerOf(tokenId))
                 .to.be.revertedWithCustomError(wrappedNft, "ERC721NonexistentToken")
                 .withArgs(tokenId);
