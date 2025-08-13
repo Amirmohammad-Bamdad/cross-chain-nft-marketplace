@@ -4,6 +4,7 @@ interface NetworkConfig {
     chainId: number;
     chainIdHex: string;
     isSourceChain: boolean;
+    currencySymbol: string;
     marketplaceAddress?: string;
     nftAddress?: string;
     sourceBridgeAddress?: string;
@@ -22,18 +23,21 @@ const allChains: Config = {
         chainName: 'Hardhat Local Network',
         chainId: 1337,
         chainIdHex: '0x539',
+        currencySymbol: 'ETH',
         isSourceChain: true,
     },
     11155111: {
         chainName: 'Sepolia Testnet',
         chainId: 11155111,
         chainIdHex: '0xaa36a7',
+        currencySymbol: 'ETH',
         isSourceChain: true,
     },
     80002: {
         chainName: 'Polygon Amoy',
         chainId: 80002,
         chainIdHex: '0x13882',
+        currencySymbol: 'POL',
         isSourceChain: false,
     }
 };
@@ -53,19 +57,9 @@ export const config: Config = {
     // Configuration for the Destination Chain
     [DESTINATION_CHAIN_ID]: {
         ...allChains[DESTINATION_CHAIN_ID], // Load static info
+        marketplaceAddress: import.meta.env.VITE_AMOY_MARKETPLACE_ADDRESS,
         destBridgeAddress: import.meta.env.VITE_DESTINATION_BRIDGE_ADDRESS,
         wrappedNftAddress: import.meta.env.VITE_WRAPPED_NFT_ADDRESS,
         returnChainId: SOURCE_CHAIN_ID, // Dynamically set the return path
-    },
-    // We can also include the localhost config for easy switching
-    1337: {
-        ...allChains[1337],
-        marketplaceAddress: import.meta.env.VITE_LOCALHOST_MARKETPLACE_ADDRESS,
-        nftAddress: import.meta.env.VITE_LOCALHOST_NFT_ADDRESS,
-        sourceBridgeAddress: import.meta.env.VITE_LOCALHOST_SOURCE_BRIDGE_ADDRESS,
-        destBridgeAddress: import.meta.env.VITE_LOCALHOST_DEST_BRIDGE_ADDRESS,
-        wrappedNftAddress: import.meta.env.VITE_LOCALHOST_WRAPPED_NFT_ADDRESS,
-        destinationChainId: 1337,
-        returnChainId: 1337
     }
 };
