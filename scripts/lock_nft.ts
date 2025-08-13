@@ -1,31 +1,38 @@
-// scripts/lock_nft.ts (Corrected for Public Testnets)
-
+// scripts/lock_nft.ts
 import { ethers } from "hardhat";
 
 async function main() {
-    // We only have one signer, the deployer, who also acts as the user.
-    const [deployer] = await ethers.getSigners();
-    
-    // Paste the addresses from your deployment output here
-    const bridgeAddress = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"; 
-    const nftAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+    // Read arguments from the command line
+    const bridgeAddress = process.argv[2];
+    const nftAddress = process.argv[3];
+    const tokenId = process.argv[4];
+    const destinationChainId = process.argv[5];
+
+    if (!bridgeAddress || !nftAddress || !tokenId || !destinationChainId) {
+        console.error("Please provide all required arguments:");
+        console.error("Usage: npx hardhat run scripts/lock_nft.ts --network <network> <bridgeAddress> <nftAddress> <tokenId> <destinationChainId>");
+        process.exit(1);
+    }
+
+    const [user] = await ethers.getSigners();
+    console.log(`Using account: ${user.address}`);
     
     const bridge = await ethers.getContractAt("Bridge", bridgeAddress);
-    const nft = await ethers.getContractAt("MyNFT", nftAddress);
+    const nft = await ethers.getContractAt("MyNFT", nftAddress); 
 
-    const tokenId = 0;
-    const destinationChainId = 80002; // Polygon Amoy Testnet ID
+    console.log(`Approving bridge (${bridgeAddress}) to spend NFT contract ${nftAddress}, token ${tokenId}...`);
+    const approveTx = await nft.connect(user).approve(bridgeAddress, tokenId);
+    await approveTx.wait();
+    console.log("Approval successful.");
 
-    console.log(`Account ${deployer.address} is approving bridge to spend NFT ${tokenId}...`);
-    await nft.connect(deployer).approve(bridgeAddress, tokenId);
+    console.log(`Locking token ${tokenId} for transfer to chain ${destinationChainId}...`);
+    const lockTx = await bridge.connect(user).lock(nftAddress, tokenId, destinationChainId);
+    await lockTx.wait();
 
-    console.log(`Locking NFT ${tokenId} for transfer to chain ${destinationChainId}...`);
-    const tx = await bridge.connect(deployer).lock(nftAddress, tokenId, destinationChainId);
-    
-    console.log("Transaction sent, waiting for confirmation...");
-    await tx.wait();
-
-    console.log("✅ NFT locked successfully! Check your relayer's console.");
+    console.log("NFT locked successfully! Check your relayer's console.");
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { 
+  console.error(error); 
+  process.exitCode = 1; 
+});
