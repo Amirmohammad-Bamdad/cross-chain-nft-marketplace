@@ -1,13 +1,23 @@
-# Sample Hardhat Project
+# Cross-Chain NFT Marketplace
 
-This project demonstrates a basic Hardhat use case. It comes with a sample contract, a test for that contract, and a Hardhat Ignition module that deploys that contract.
+A decentralized cross-chain NFT marketplace built with **Hardhat**, **Solidity**, **TypeScript**, and a custom **Python Relayer**. This project enables users to mint, list, and trade NFTs across different blockchain networks seamlessly.
 
-Try running some of the following tasks:
+## 🛠 Tech Stack
 
-```shell
-npx hardhat help
-npx hardhat test
-REPORT_GAS=true npx hardhat test
-npx hardhat node
-npx hardhat ignition deploy ./ignition/modules/Lock.ts
-```
+* **Smart Contracts:** Solidity, Hardhat, TypeChain
+* **Cross-Chain Bridge / Relayer:** Python (`relayer.py`)
+* **Frontend:** TypeScript (located in `/frontend`)
+* **Tooling & Deployment:** Hardhat Ignition, Hardhat Scripts
+
+## 📂 Project Structure
+
+```text
+├── contracts/          # Solidity smart contracts
+├── frontend/           # Frontend application
+├── ignition/modules/   # Hardhat Ignition deployment modules
+├── scripts/            # Deployment and interaction scripts
+├── test/               # Smart contract unit and integration tests
+├── typechain-types/    # Generated TypeScript typings for contracts
+├── hardhat.config.ts   # Hardhat configuration
+├── relayer.py          # Python cross-chain event relayer
+└── deployment_info.txt # Deployed contract addresses and network info
